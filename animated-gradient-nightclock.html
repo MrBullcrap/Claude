@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Night Clock</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/suncalc/1.9.0/suncalc.min.js"></script>
+    <script src="cordova.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { background: #000; }
+        body { width: 100vw; height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; background-color: #000; font-family: 'Segoe UI', 'Trebuchet MS', sans-serif; overflow: hidden; touch-action: none; padding: 0; margin: 0; }
+        #bgCanvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; }
+        #clock { text-align: center; line-height: 1; letter-spacing: 0.001em; transition: color 0.5s ease, font-family 0.3s ease, font-size 0.3s ease, font-weight 0.3s ease; user-select: none; -webkit-user-select: none; cursor: default; font-variant-numeric: tabular-nums; font-weight: 800; transform: scaleY(1.15); position: relative; z-index: 10; }
+        #status { position: absolute; top: 20px; left: 20px; font-size: 2vw; opacity: 0.3; color: #888; }
+        #settingsModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.9); z-index: 1000; overflow-y: auto; padding: 20px; }
+        #settingsModal.active { display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .settings-container { background-color: #1a1a1a; border-radius: 20px; padding: 30px; max-width: 90vw; width: 100%; max-height: 80vh; overflow-y: auto; border: 2px solid #333; }
+        .settings-title { font-size: 6vw; font-weight: bold; margin-bottom: 30px; text-align: center; color: #fff; }
+        .setting-item { margin-bottom: 25px; display: flex; flex-direction: column; gap: 10px; }
+        .setting-label { font-size: 4vw; color: #aaa; font-weight: 500; }
+        .setting-sublabel { font-size: 3vw; color: #888; }
+        .setting-options { display: flex; gap: 10px; flex-wrap: wrap; }
+        .option-btn { flex: 1; padding: 15px; font-size: 3vw; border: 2px solid #444; background-color: #222; color: #888; border-radius: 10px; cursor: pointer; min-width: 45%; }
+        .option-btn.active { background-color: #0088ff; color: #fff; border-color: #0088ff; }
+        input[type="color"] { width: 100%; height: 60px; border: 2px solid #444; border-radius: 10px; }
+        input[type="text"] { width: 100%; padding: 15px; font-size: 3vw; border: 2px solid #444; border-radius: 10px; background-color: #222; color: #fff; }
+        input[type="range"] { width: 100%; height: 10px; cursor: pointer; }
+        .toggle-btn { padding: 15px; font-size: 3vw; border: 2px solid #444; background-color: #222; color: #888; border-radius: 10px; cursor: pointer; width: 100%; }
+        .toggle-btn.on { background-color: #00aa44; color: #fff; border-color: #00aa44; }
+        .close-settings { margin-top: 30px; padding: 20px; font-size: 4vw; background-color: #0088ff; color: #fff; border: none; border-radius: 10px; cursor: pointer; width: 100%; font-weight: bold; }
+        html, body { width: 100%; height: 100%; position: fixed; top: 0; left: 0; }
+        .value-display { text-align: center; color: #aaa; font-size: 3vw; }
+        .color-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    </style>
+</head>
+<body>
+    <canvas id="bgCanvas"></canvas>
+    <div id="status"></div>
+    <div id="clock">--:--</div>
+    <div id="settingsModal">
+        <div class="settings-container">
+            <div class="settings-title">Settings</div>
+
+            <!-- Clock Settings -->
+            <div class="setting-item">
+                <div class="setting-label">Font Size</div>
+                <div class="setting-options">
+                    <button class="option-btn" data-size="20">Small</button>
+                    <button class="option-btn" data-size="26">Medium</button>
+                    <button class="option-btn" data-size="32">Large</button>
+                    <button class="option-btn active" data-size="39">XLarge</button>
+                </div>
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">Font Weight</div>
+                <input type="range" id="fontWeightSlider" min="100" max="900" step="100" value="800">
+                <div id="fontWeightValue" class="value-display">800</div>
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">Font</div>
+                <div class="setting-options">
+                    <button class="option-btn active" data-font="'Segoe UI', 'Trebuchet MS', sans-serif">Modern</button>
+                    <button class="option-btn" data-font="'Courier New', monospace">Mono</button>
+                    <button class="option-btn" data-font="Georgia, serif">Serif</button>
+                    <button class="option-btn" data-font="'Arial Black', sans-serif">Bold</button>
+                </div>
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">Time Format</div>
+                <div class="setting-options">
+                    <button class="option-btn active" data-format="24">24 Hour</button>
+                    <button class="option-btn" data-format="12">12 Hour</button>
+                </div>
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">Show Seconds</div>
+                <button class="toggle-btn on" id="secondsToggle">ON</button>
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">Day Color</div>
+                <input type="color" id="dayColor" value="#ffffff">
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">Night Color</div>
+                <input type="color" id="nightColor" value="#ff4444">
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">Use Sunset/Sunrise</div>
+                <button class="toggle-btn on" id="locationToggle">ON</button>
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">Location (lat,lon)</div>
+                <input type="text" id="locationInput" placeholder="e.g., 52.1630,7.5886">
+            </div>
+
+            <!-- Background Settings -->
+            <div class="setting-item">
+                <div class="setting-label">Background Animation Speed</div>
+                <input type="range" id="bgSpeedSlider" min="1" max="10" step="1" value="3">
+                <div id="bgSpeedValue" class="value-display">3x</div>
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">Background Intensity</div>
+                <input type="range" id="intensitySlider" min="0" max="100" step="10" value="100">
+                <div id="intensityValue" class="value-display">100%</div>
+            </div>
+
+            <!-- Bright Palette -->
+            <div class="setting-item">
+                <div class="setting-label">Bright Palette (Daytime)</div>
+                <div class="setting-sublabel">Color 1</div>
+                <input type="color" id="brightC1" value="#ffb478">
+                <div class="setting-sublabel">Color 2</div>
+                <input type="color" id="brightC2" value="#ffdcb6">
+                <div class="setting-sublabel">Color 3</div>
+                <input type="color" id="brightC3" value="#c896c8">
+            </div>
+
+            <!-- Medium Palette -->
+            <div class="setting-item">
+                <div class="setting-label">Medium Palette (Afternoon)</div>
+                <div class="setting-sublabel">Color 1</div>
+                <input type="color" id="mediumC1" value="#6496c8">
+                <div class="setting-sublabel">Color 2</div>
+                <input type="color" id="mediumC2" value="#9664b4">
+                <div class="setting-sublabel">Color 3</div>
+                <input type="color" id="mediumC3" value="#c896de">
+            </div>
+
+            <!-- Dark Palette -->
+            <div class="setting-item">
+                <div class="setting-label">Dark Palette (Nighttime)</div>
+                <div class="setting-sublabel">Color 1</div>
+                <input type="color" id="darkC1" value="#1e3264">
+                <div class="setting-sublabel">Color 2</div>
+                <input type="color" id="darkC2" value="#501e64">
+                <div class="setting-sublabel">Color 3</div>
+                <input type="color" id="darkC3" value="#325078">
+            </div>
+
+            <button class="close-settings" id="closeSettings">Close Settings</button>
+            <button class="close-settings" style="background-color: #00aa44;" id="pinAppBtn">Pin App to Screen</button>
+        </div>
+    </div>
+    <script>
+        // ---- Background canvas setup ----
+        const bgCanvas = document.getElementById('bgCanvas');
+        const bgCtx = bgCanvas.getContext('2d');
+
+        function resizeCanvas() {
+            bgCanvas.width = window.innerWidth;
+            bgCanvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        function hexToRgb(hex) {
+            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? {
+                r: parseInt(result[1], 16),
+                g: parseInt(result[2], 16),
+                b: parseInt(result[3], 16)
+            } : { r: 255, g: 255, b: 255 };
+        }
+
+        function lerpColor(a, b, t) {
+            return {
+                r: a.r + (b.r - a.r) * t,
+                g: a.g + (b.g - a.g) * t,
+                b: a.b + (b.b - a.b) * t
+            };
+        }
+
+        function scaleColor(c, factor) {
+            return {
+                r: Math.min(255, c.r * factor),
+                g: Math.min(255, c.g * factor),
+                b: Math.min(255, c.b * factor)
+            };
+        }
+
+        function rgbaStr(c, a) {
+            return `rgba(${c.r | 0}, ${c.g | 0}, ${c.b | 0}, ${a})`;
+        }
+
+        // Blend the three configured palettes (dark -> medium -> bright) smoothly instead of snapping between fixed buckets
+        function getPaletteBlend(light) {
+            const dark = { c1: hexToRgb(settings.darkC1), c2: hexToRgb(settings.darkC2), c3: hexToRgb(settings.darkC3) };
+            const medium = { c1: hexToRgb(settings.mediumC1), c2: hexToRgb(settings.mediumC2), c3: hexToRgb(settings.mediumC3) };
+            const bright = { c1: hexToRgb(settings.brightC1), c2: hexToRgb(settings.brightC2), c3: hexToRgb(settings.brightC3) };
+
+            let from, to, t;
+            if (light > 0.5) { from = medium; to = bright; t = (light - 0.5) * 2; }
+            else { from = dark; to = medium; t = light * 2; }
+
+            return {
+                c1: lerpColor(from.c1, to.c1, t),
+                c2: lerpColor(from.c2, to.c2, t),
+                c3: lerpColor(from.c3, to.c3, t)
+            };
+        }
+
+        // ---- Animated gradient background ----
+        // Replaces the old per-pixel noise render with layered, continuously animated canvas
+        // gradients (much cheaper to draw and far smoother looking).
+        let bgTime = 0;
+        let currentLightLevel = 0.5;
+        let bgAnimationId = null;
+        let lastFrameAt = 0;
+        const BG_FRAME_INTERVAL = 1000 / 30; // cap redraws to save battery on an always-on clock
+
+        function drawGradientBackground(t, light) {
+            const width = bgCanvas.width;
+            const height = bgCanvas.height;
+            const palette = getPaletteBlend(light);
+            const intensity = settings.bgIntensity / 100;
+
+            // Primary slowly-rotating diagonal gradient carries the base color mood
+            const angle1 = (t * 0.25) % 360;
+            const rad1 = (angle1 * Math.PI) / 180;
+            const dx1 = Math.cos(rad1) * width;
+            const dy1 = Math.sin(rad1) * height;
+            const g1 = bgCtx.createLinearGradient(width / 2 - dx1, height / 2 - dy1, width / 2 + dx1, height / 2 + dy1);
+            g1.addColorStop(0, rgbaStr(scaleColor(palette.c1, intensity), 1));
+            g1.addColorStop(0.5, rgbaStr(scaleColor(palette.c2, intensity), 1));
+            g1.addColorStop(1, rgbaStr(scaleColor(palette.c3, intensity), 1));
+            bgCtx.fillStyle = g1;
+            bgCtx.fillRect(0, 0, width, height);
+
+            // Second layer drifts the opposite way at low opacity, adding depth without muddying the base
+            const angle2 = (t * -0.16 + 90) % 360;
+            const rad2 = (angle2 * Math.PI) / 180;
+            const dx2 = Math.cos(rad2) * width;
+            const dy2 = Math.sin(rad2) * height;
+            const g2 = bgCtx.createLinearGradient(width / 2 - dx2, height / 2 - dy2, width / 2 + dx2, height / 2 + dy2);
+            g2.addColorStop(0, rgbaStr(palette.c3, 0.22 * intensity));
+            g2.addColorStop(1, rgbaStr(palette.c1, 0.22 * intensity));
+            bgCtx.fillStyle = g2;
+            bgCtx.fillRect(0, 0, width, height);
+
+            // Soft breathing glow behind the clock
+            const pulse = Math.sin(t * 0.012) * 0.25 + 0.75;
+            const radial = bgCtx.createRadialGradient(
+                width / 2, height / 2, 0,
+                width / 2, height / 2, Math.max(width, height) * pulse * 0.75
+            );
+            radial.addColorStop(0, rgbaStr(palette.c2, 0.3 * intensity));
+            radial.addColorStop(1, rgbaStr(palette.c2, 0));
+            bgCtx.fillStyle = radial;
+            bgCtx.fillRect(0, 0, width, height);
+        }
+
+        function animateBackground(now) {
+            bgAnimationId = requestAnimationFrame(animateBackground);
+            if (now - lastFrameAt < BG_FRAME_INTERVAL) return;
+            lastFrameAt = now;
+            bgTime += settings.bgSpeed * 0.06;
+            drawGradientBackground(bgTime, currentLightLevel);
+        }
+
+        function startBackgroundAnimation() {
+            if (bgAnimationId !== null) return;
+            lastFrameAt = 0;
+            bgAnimationId = requestAnimationFrame(animateBackground);
+        }
+
+        function stopBackgroundAnimation() {
+            if (bgAnimationId === null) return;
+            cancelAnimationFrame(bgAnimationId);
+            bgAnimationId = null;
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) stopBackgroundAnimation();
+            else startBackgroundAnimation();
+        });
+
+        // Main app
+        const clockElement = document.getElementById('clock');
+        const statusElement = document.getElementById('status');
+        const settingsModal = document.getElementById('settingsModal');
+        let latitude = null, longitude = null, isEveningMode = false, lastTapTime = 0, lightSensorActive = false;
+        let settings = {
+            font: "'Segoe UI', 'Trebuchet MS', sans-serif",
+            fontSize: 39,
+            fontWeight: 800,
+            timeFormat: 24,
+            showSeconds: true,
+            dayColor: '#ffffff',
+            nightColor: '#ff4444',
+            useLocation: true,
+            locationLat: null,
+            locationLon: null,
+            bgSpeed: 3,
+            bgIntensity: 100,
+            brightC1: '#ffb478',
+            brightC2: '#ffdcb6',
+            brightC3: '#c896c8',
+            mediumC1: '#6496c8',
+            mediumC2: '#9664b4',
+            mediumC3: '#c896de',
+            darkC1: '#1e3264',
+            darkC2: '#501e64',
+            darkC3: '#325078'
+        };
+
+        function requestFullscreen() {
+            document.documentElement.requestFullscreen().catch(() => {});
+            document.documentElement.style.height = '100vh';
+            document.body.style.height = '100vh';
+        }
+
+        function loadSettings() { const saved = localStorage.getItem('nightClockSettings'); if (saved) settings = { ...settings, ...JSON.parse(saved) }; applySettings(); }
+        function saveSettings() { localStorage.setItem('nightClockSettings', JSON.stringify(settings)); }
+        function applySettings() { clockElement.style.fontFamily = settings.font; clockElement.style.fontSize = settings.fontSize + 'vw'; clockElement.style.fontWeight = settings.fontWeight; if (settings.useLocation && latitude !== null) updateClockColor(); else if (!settings.useLocation) clockElement.style.color = settings.dayColor; }
+        function getSunTimes(lat, lon, date = new Date()) { const times = SunCalc.getTimes(date, lat, lon); return { sunrise: times.sunrise, sunset: times.sunset }; }
+        function isNightTime(lat, lon) { if (!lat || !lon) return false; const now = new Date(); const sunTimes = getSunTimes(lat, lon, now); return now < sunTimes.sunrise || now > sunTimes.sunset; }
+        function updateClockColor() { if (!settings.useLocation || latitude === null || longitude === null) return; const newEveningMode = isNightTime(latitude, longitude); if (newEveningMode !== isEveningMode) { isEveningMode = newEveningMode; clockElement.style.color = isEveningMode ? settings.nightColor : settings.dayColor; } }
+
+        // Continuous sun-altitude based light level, so the background eases through dawn/dusk instead of snapping between fixed buckets
+        function updateLightLevelFromSun() {
+            if (lightSensorActive || !settings.useLocation || latitude === null || longitude === null) return;
+            const pos = SunCalc.getPosition(new Date(), latitude, longitude);
+            const altitudeDeg = (pos.altitude * 180) / Math.PI;
+            currentLightLevel = Math.max(0, Math.min(1, (altitudeDeg + 6) / 26));
+        }
+
+        function updateClock() { const now = new Date(); let hours = now.getHours(); const minutes = String(now.getMinutes()).padStart(2, '0'); const seconds = String(now.getSeconds()).padStart(2, '0'); if (settings.timeFormat === 12) { const ampm = hours >= 12 ? 'PM' : 'AM'; hours = hours % 12 || 12; hours = String(hours).padStart(2, '0'); } else { hours = String(hours).padStart(2, '0'); } let display = `${hours}:${minutes}`; if (settings.showSeconds) display += `:${seconds}`; clockElement.textContent = display; updateClockColor(); updateLightLevelFromSun(); }
+        function requestLocation() { if (!settings.useLocation) { statusElement.textContent = ''; currentLightLevel = 0.5; return; } if (settings.locationLat && settings.locationLon) { latitude = settings.locationLat; longitude = settings.locationLon; statusElement.textContent = `Location: ${latitude.toFixed(2)}, ${longitude.toFixed(2)}`; updateClock(); return; } if (navigator.geolocation) { navigator.geolocation.getCurrentPosition((position) => { latitude = position.coords.latitude; longitude = position.coords.longitude; settings.locationLat = latitude; settings.locationLon = longitude; saveSettings(); statusElement.textContent = `Location: ${latitude.toFixed(2)}, ${longitude.toFixed(2)}`; updateClock(); }, () => { statusElement.textContent = ''; }); } }
+        clockElement.addEventListener('touchend', (e) => { const now = Date.now(); if (now - lastTapTime < 300) { e.preventDefault(); openSettings(); } lastTapTime = now; });
+        function openSettings() { settingsModal.classList.add('active'); updateSettingsUI(); }
+        function closeSettings() { settingsModal.classList.remove('active'); saveSettings(); applySettings(); requestLocation(); requestFullscreen(); }
+        document.getElementById('closeSettings').addEventListener('click', closeSettings);
+        settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
+        function updateSettingsUI() {
+            document.querySelectorAll('[data-size]').forEach(btn => { btn.classList.remove('active'); if (parseInt(btn.dataset.size) === settings.fontSize) btn.classList.add('active'); btn.onclick = () => { settings.fontSize = parseInt(btn.dataset.size); updateSettingsUI(); applySettings(); }; });
+
+            const fontWeightSlider = document.getElementById('fontWeightSlider');
+            const fontWeightValue = document.getElementById('fontWeightValue');
+            fontWeightSlider.value = settings.fontWeight;
+            fontWeightValue.textContent = settings.fontWeight;
+            fontWeightSlider.oninput = (e) => { settings.fontWeight = parseInt(e.target.value); fontWeightValue.textContent = settings.fontWeight; applySettings(); };
+
+            const bgSpeedSlider = document.getElementById('bgSpeedSlider');
+            const bgSpeedValue = document.getElementById('bgSpeedValue');
+            bgSpeedSlider.value = settings.bgSpeed;
+            bgSpeedValue.textContent = settings.bgSpeed + 'x';
+            bgSpeedSlider.oninput = (e) => { settings.bgSpeed = parseInt(e.target.value); bgSpeedValue.textContent = settings.bgSpeed + 'x'; };
+
+            const intensitySlider = document.getElementById('intensitySlider');
+            const intensityValue = document.getElementById('intensityValue');
+            intensitySlider.value = settings.bgIntensity;
+            intensityValue.textContent = settings.bgIntensity + '%';
+            intensitySlider.oninput = (e) => { settings.bgIntensity = parseInt(e.target.value); intensityValue.textContent = settings.bgIntensity + '%'; };
+
+            document.querySelectorAll('[data-font]').forEach(btn => { btn.classList.remove('active'); if (btn.dataset.font === settings.font) btn.classList.add('active'); btn.onclick = () => { settings.font = btn.dataset.font; updateSettingsUI(); }; });
+            document.querySelectorAll('[data-format]').forEach(btn => { btn.classList.remove('active'); if (parseInt(btn.dataset.format) === settings.timeFormat) btn.classList.add('active'); btn.onclick = () => { settings.timeFormat = parseInt(btn.dataset.format); updateSettingsUI(); updateClock(); }; });
+            const secondsToggle = document.getElementById('secondsToggle'); secondsToggle.classList.toggle('on', settings.showSeconds); secondsToggle.textContent = settings.showSeconds ? 'ON' : 'OFF'; secondsToggle.onclick = () => { settings.showSeconds = !settings.showSeconds; updateSettingsUI(); updateClock(); };
+            document.getElementById('dayColor').value = settings.dayColor; document.getElementById('dayColor').onchange = (e) => { settings.dayColor = e.target.value; updateClock(); };
+            document.getElementById('nightColor').value = settings.nightColor; document.getElementById('nightColor').onchange = (e) => { settings.nightColor = e.target.value; updateClock(); };
+            const locationToggle = document.getElementById('locationToggle'); locationToggle.classList.toggle('on', settings.useLocation); locationToggle.textContent = settings.useLocation ? 'ON' : 'OFF'; locationToggle.onclick = () => { settings.useLocation = !settings.useLocation; updateSettingsUI(); updateClock(); };
+            const locationInput = document.getElementById('locationInput'); if (settings.locationLat && settings.locationLon) locationInput.value = `${settings.locationLat},${settings.locationLon}`; locationInput.onchange = (e) => { const [lat, lon] = e.target.value.split(',').map(s => parseFloat(s.trim())); if (!isNaN(lat) && !isNaN(lon)) { settings.locationLat = lat; settings.locationLon = lon; latitude = lat; longitude = lon; updateSettingsUI(); updateClock(); } };
+
+            document.getElementById('brightC1').value = settings.brightC1; document.getElementById('brightC1').onchange = (e) => { settings.brightC1 = e.target.value; };
+            document.getElementById('brightC2').value = settings.brightC2; document.getElementById('brightC2').onchange = (e) => { settings.brightC2 = e.target.value; };
+            document.getElementById('brightC3').value = settings.brightC3; document.getElementById('brightC3').onchange = (e) => { settings.brightC3 = e.target.value; };
+
+            document.getElementById('mediumC1').value = settings.mediumC1; document.getElementById('mediumC1').onchange = (e) => { settings.mediumC1 = e.target.value; };
+            document.getElementById('mediumC2').value = settings.mediumC2; document.getElementById('mediumC2').onchange = (e) => { settings.mediumC2 = e.target.value; };
+            document.getElementById('mediumC3').value = settings.mediumC3; document.getElementById('mediumC3').onchange = (e) => { settings.mediumC3 = e.target.value; };
+
+            document.getElementById('darkC1').value = settings.darkC1; document.getElementById('darkC1').onchange = (e) => { settings.darkC1 = e.target.value; };
+            document.getElementById('darkC2').value = settings.darkC2; document.getElementById('darkC2').onchange = (e) => { settings.darkC2 = e.target.value; };
+            document.getElementById('darkC3').value = settings.darkC3; document.getElementById('darkC3').onchange = (e) => { settings.darkC3 = e.target.value; };
+        }
+
+        document.addEventListener('deviceready', function() {
+            document.getElementById('pinAppBtn').addEventListener('click', () => {
+                cordova.exec(
+                    function(success) { alert("SUCCESS: " + success); },
+                    function(error) { alert("ERROR: " + error); },
+                    "Screen",
+                    "pinApp",
+                    []
+                );
+            });
+
+            if (cordova.plugins && cordova.plugins.LightSensor) {
+                cordova.plugins.LightSensor.start(
+                    function(data) {
+                        if (data.lux !== undefined) {
+                            lightSensorActive = true;
+                            const lightLevel = Math.min(data.lux / 10000, 1);
+                            if (settings.useLocation && latitude && longitude) {
+                                const isDay = !isNightTime(latitude, longitude);
+                                if (isDay) currentLightLevel = lightLevel;
+                            } else {
+                                currentLightLevel = lightLevel;
+                            }
+                        }
+                    },
+                    function(error) { console.log("Light sensor error: " + error); }
+                );
+            }
+        }, false);
+
+        loadSettings(); clockElement.style.color = settings.dayColor; requestLocation(); requestFullscreen(); setInterval(updateClock, 1000); updateClock(); startBackgroundAnimation();
+    </script>
+</body>
+</html>
